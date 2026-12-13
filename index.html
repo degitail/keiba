@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>競馬予測モデル 改善の記録</title>
+<style>
+  :root { --fg:#222; --muted:#6b6b6b; --card:#f4f5f7; --border:#e2e2e2; --blue:#3b6fd4; --amber:#d49a2a; --green:#2f8f63; --red:#c44; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg:#e8e8e8; --muted:#9a9a9a; --card:#1e2126; --border:#33363c; }
+    body { background:#121417; }
+  }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; color: var(--fg); line-height: 1.6; margin: 0; padding: 24px 16px 48px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 10px; }
+  .meta { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+  .now { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .now div { background: var(--card); border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+  .now b { display: block; font-size: 18px; margin-bottom: 2px; }
+  .chart { font-size: 12px; }
+  .row { display: grid; grid-template-columns: 230px 1fr 56px; align-items: center; gap: 8px; height: 26px; }
+  .row .lab { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track { position: relative; height: 16px; }
+  .bar { height: 16px; border-radius: 3px; background: var(--blue); }
+  .bar.ng { background: var(--muted); opacity: .5; }
+  .bar.hold { background: var(--amber); }
+  .ref { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1px dashed var(--fg); }
+  .axis { display: grid; grid-template-columns: 230px 1fr 56px; gap: 8px; font-size: 11px; color: var(--muted); }
+  .axis .t { position: relative; height: 16px; }
+  .axis .t span { position: absolute; transform: translateX(-50%); }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 12px; vertical-align: -1px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  th { font-size: 12px; color: var(--muted); font-weight: normal; }
+  td.d { white-space: nowrap; color: var(--muted); }
+  tr.phase td { background: var(--card); font-weight: bold; font-size: 12px; border-bottom: none; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; white-space: nowrap; color: #fff; }
+  .ok { background: var(--blue); }
+  .ng2 { background: var(--border); color: var(--muted); }
+  .hd { background: var(--amber); }
+  .fx { background: var(--green); }
+  ul.les { padding-left: 18px; font-size: 13px; margin: 0; }
+  ul.les li { margin-bottom: 6px; }
+  @media (max-width: 640px) {
+    .now { grid-template-columns: 1fr; }
+    .row, .axis { grid-template-columns: 120px 1fr 44px; }
+    td.d { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>競馬予測モデル 改善の記録（2026年10月〜12月）</h1>
+<div class="meta">特定の馬場条件に絞った予測モデルを、仮説→検証→判定の繰り返しで改善してきた記録です。具体的な指標の中身と対象条件は伏せています。</div>
+
+<div class="now">
+  <div><b>有効な戦略は未確立</b>回収率100%超えを、偶然と区別できた戦略はまだ無い</div>
+  <div><b>有望株は1つ</b>オッズ＋独自指標で選ぶ方法。ルールを事前に固定して記録中</div>
+  <div><b>前向き記録は途中</b>判定に必要な件数のごく一部しか溜まっておらず、まだ判断できない</div>
+</div>
+
+<h2>対象条件での複勝回収率（モデルのスコア上位1頭を買った場合の過去データ検証）</h2>
+<div class="chart" id="chart"></div>
+<div class="legend">
+  点線は、比べる相手の「複勝1番人気を1頭買う」と、元が取れる100%
+  <span class="sw" style="background:var(--blue)"></span>採用
+  <span class="sw" style="background:var(--amber)"></span>保留
+  <span class="sw" style="background:var(--muted);opacity:.5"></span>不採用・基準
+</div>
+
+<h2>改善の繰り返し</h2>
+<table>
+  <thead><tr><th>時期</th><th>仮説・やったこと</th><th>結果</th><th>判定</th><th>次の一手につながった点</th></tr></thead>
+  <tbody>
+    <tr class="phase"><td colspan="5">1 既存モデルの洗い直し</td></tr>
+    <tr><td class="d">10月下旬</td><td>以前作った血統ベースのモデルを見直す</td><td>データの集め方の偏りで、儲かるように見えていただけだった</td><td><span class="tag ng2">無効</span></td><td>偏りと情報漏れを避けるため、データの取り方から作り直す</td></tr>
+    <tr><td class="d">10月下旬</td><td>人気の集中度</td><td>どの区分でも100%に届かない</td><td><span class="tag ng2">不採用</span></td><td>オッズに無い情報を探す方針へ</td></tr>
+    <tr class="phase"><td colspan="5">2 オッズに無い情報を探す</td></tr>
+    <tr><td class="d">11月上旬</td><td>馬場の水分の公式データ</td><td>検証した全パターンで効果なし</td><td><span class="tag ng2">不採用</span></td><td>公表されている馬場状態とオッズで、すでに織り込まれている</td></tr>
+    <tr><td class="d">11月上旬</td><td>前走で人気を裏切った度合い</td><td>発見用の期間で出た差が、検証用の期間では消えた</td><td><span class="tag ng2">不採用</span></td><td>期間を分けて検証する大切さを再確認</td></tr>
+    <tr><td class="d">11月上旬</td><td>単勝と複勝のオッズのずれ</td><td>向きが仮説と逆。モデルに入れると回収率が悪化</td><td><span class="tag ng2">不採用</span></td><td>複勝オッズを比較の物差しに使えるようになった</td></tr>
+    <tr><td class="d">11月中旬</td><td>手持ちの特徴を全部入れた機械学習</td><td>有意な改善なし。上積みのほとんどがオッズの扱い方によるものだった</td><td><span class="tag ng2">不採用</span></td><td>特徴を増やすより、質の高い指標を1つ作る方へ</td></tr>
+    <tr class="phase"><td colspan="5">3 独自指標で初めて手応え</td></tr>
+    <tr><td class="d">11月中旬</td><td>独自指標Aを作る</td><td>対象条件で、初めて確率の精度が有意に改善した。3年とも同じ向き</td><td><span class="tag ok">採用</span></td><td>確率の精度は上がった。次は回収率に結びつくか</td></tr>
+    <tr><td class="d">11月中旬</td><td>評価基準を決める：複勝1番人気を1頭買うのと比べる</td><td>独自指標Aを入れたモデルの回収率は、比べる相手を上回った</td><td><span class="tag fx">基準変更</span></td><td>以降の比較はすべてこの物差しを使う</td></tr>
+    <tr><td class="d">11月中旬</td><td>独自指標Bを追加</td><td>回収率は100%を超えた。ただし統計的に有意ではない</td><td><span class="tag ok">採用</span></td><td>現時点の最良。ここでルールを固定する</td></tr>
+    <tr><td class="d">11月中旬</td><td>ルールを事前に固定する（事前登録）</td><td>対象レース・買い方・判定に必要な件数と合格ラインを、結果を見る前に決めた</td><td><span class="tag fx">固定</span></td><td>以後、モデルは作り直さない</td></tr>
+    <tr><td class="d">11月中旬</td><td>オッズだけから計算する単純な式</td><td>比べる相手に負ける</td><td><span class="tag ng2">不採用</span></td><td>単純な式では市場に勝てない</td></tr>
+    <tr><td class="d">11月中旬</td><td>学習の重み付けを変える</td><td>乱数の種による振れ（±8pt）の方が大きい</td><td><span class="tag ng2">不採用</span></td><td>回収率は学習の揺らぎで大きく動くと分かった</td></tr>
+    <tr class="phase"><td colspan="5">4 前向き記録の仕組みと不具合の修正</td></tr>
+    <tr><td class="d">11月</td><td>毎朝自動で動く記録の仕組みを作る</td><td>対象レースの予測を発走前に記録し、レース後に結果を反映する</td><td><span class="tag fx">運用</span></td><td>事前に固定したルールの成績を、自動で集められるようになった</td></tr>
+    <tr><td class="d">11月</td><td>データ取得の不具合を2回修正</td><td>表記の変更が読めない、オッズが古い値で返ってくる、という不具合があった</td><td><span class="tag fx">修正</span></td><td>影響した期間の記録の扱いを決める</td></tr>
+    <tr><td class="d">12月上旬</td><td>オッズの推移を自動で記録する</td><td>締切前のオッズの動きを毎日記録している</td><td><span class="tag fx">運用</span></td><td>過去の途中オッズは手に入らないので、前向きに確かめる</td></tr>
+    <tr class="phase"><td colspan="5">5 実戦の回顧から候補を足す</td></tr>
+    <tr><td class="d">12月上旬</td><td>実際のレースで、予測が時刻によって変わった原因を調べる</td><td>モデルの確率がオッズに対して階段状に変わるため。オッズが少し動くだけで判断が変わる</td><td><span class="tag hd">課題</span></td><td>段差をならす処理を検討中</td></tr>
+    <tr><td class="d">12月上旬</td><td>脚質・展開</td><td>確率の精度は有意に改善したが、回収率は比べる相手並み</td><td><span class="tag ng2">不採用</span></td><td>精度が上がっても儲けにはならない（市場が織り込み済み）</td></tr>
+    <tr><td class="d">12月上旬</td><td>独自指標C</td><td>回収率は100%を超えたが、有意ではなく、付けられる馬も少ない</td><td><span class="tag hd">保留</span></td><td>別枠で前向きに記録するか検討中</td></tr>
+    <tr><td class="d">12月上旬</td><td>当日の内外の有利不利、騎手、全部入り</td><td>どれも比べる相手を下回った</td><td><span class="tag ng2">不採用</span></td><td>効かない特徴は雑音になる</td></tr>
+  </tbody>
+</table>
+
+<h2>繰り返しから分かったこと</h2>
+<ul class="les">
+  <li>確率の精度が上がることと、回収率が上がることは別の話。精度を上げた指標の多くは、市場もすでに織り込んでいた。</li>
+  <li>回収率の差は、学習の揺らぎ（乱数の種で±8pt、作り直しで約10pt）より大きくないと信用できない。だから、ルールを事前に固定してから実際のレースで記録し、それで判定する。</li>
+  <li>数値が良く見えたときは、まずデータの不具合や偏りを疑う。良く見えた結果のいくつかは、実際にそれが原因だった。</li>
+</ul>
+</div>
+
+<script>
+const data = [
+  ['基準：複勝1番人気', 91.5, 'ng'],
+  ['オッズ＋独自指標A', 95.8, ''],
+  ['オッズ＋独自指標A＋B', 103.4, ''],
+  ['学習の重み付け', 87.8, 'ng'],
+  ['A＋Bを作り直したもの', 91.9, 'ng'],
+  ['＋脚質・展開', 92.8, 'ng'],
+  ['＋独自指標C', 104.4, 'hold'],
+  ['＋当日の内外の有利不利', 88.2, 'ng'],
+  ['＋騎手', 83.1, 'ng'],
+  ['＋全部入り', 90.4, 'ng'],
+];
+const lo = 70, hi = 110, pct = v => (v - lo) / (hi - lo) * 100;
+const c = document.getElementById('chart');
+let h = '';
+for (const [lab, v, cls] of data) {
+  h += `<div class="row"><div class="lab" title="${lab}">${lab}</div><div class="track">
+    <div class="bar ${cls}" style="width:${pct(v)}%"></div>
+    <div class="ref" style="left:${pct(91.5)}%"></div><div class="ref" style="left:${pct(100)}%"></div>
+  </div><div>${v.toFixed(1)}%</div></div>`;
+}
+h += '<div class="axis"><div></div><div class="t">' +
+  [70, 80, 90, 100, 110].map(t => `<span style="left:${pct(t)}%">${t}%</span>`).join('') + '</div><div></div></div>';
+c.innerHTML = h;
+</script>
+</body>
+</html>
